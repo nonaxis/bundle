@@ -212,7 +212,7 @@ Full production guide: Contact us for enterprise deployment.
 
 ## License
 
-Proprietary. Evaluation use only. Contact for licensing.
+Apache 2.0 — See LICENSE
 
 ---
 
