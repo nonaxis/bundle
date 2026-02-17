@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nonaxis - Governance Dashboard</title>
+    <style>
+        :root {
+            --bg: #0f1419;
+            --card: #1a1f2e;
+            --border: #2d3748;
+            --text: #e2e8f0;
+            --text-dim: #718096;
+            --approve: #48bb78;
+            --deny: #f56565;
+            --escalate: #ecc94b;
+            --accent: #667eea;
+        }
+        
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .header h1::before {
+            content: "⚡";
+        }
+        
+        .status {
+            display: flex;
+            gap: 16px;
+        }
+        
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+        }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--approve);
+        }
+        
+        .status-dot.offline { background: var(--deny); }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+        
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+        }
+        
+        .card h2 {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 16px;
+        }
+        
+        .metric {
+            font-size: 36px;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+        
+        .metric-label {
+            font-size: 14px;
+            color: var(--text-dim);
+        }
+        
+        .activity {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        
+        .activity-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .activity-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        
+        .activity-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        
+        .activity-item {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 16px;
+            align-items: center;
+        }
+        
+        .activity-item:last-child {
+            border-bottom: none;
+        }
+        
+        .decision-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .decision-badge.approve { background: rgba(72, 187, 120, 0.2); color: var(--approve); }
+        .decision-badge.deny { background: rgba(245, 101, 101, 0.2); color: var(--deny); }
+        .decision-badge.escalate { background: rgba(236, 201, 75, 0.2); color: var(--escalate); }
+        
+        .action-info {
+            overflow: hidden;
+        }
+        
+        .action-type {
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+        
+        .action-detail {
+            font-size: 13px;
+            color: var(--text-dim);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .timestamp {
+            font-size: 12px;
+            color: var(--text-dim);
+            white-space: nowrap;
+        }
+        
+        .empty-state {
+            padding: 40px;
+            text-align: center;
+            color: var(--text-dim);
+        }
+        
+        .refresh-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .refresh-btn:hover {
+            opacity: 0.9;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .loading {
+            animation: pulse 1.5s infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Nonaxis</h1>
+        <div class="status">
+            <div class="status-item">
+                <div class="status-dot" id="bus-status"></div>
+                <span>Bus</span>
+            </div>
+            <div class="status-item">
+                <div class="status-dot" id="ciso-status"></div>
+                <span>CISO</span>
+            </div>
+            <div class="status-item">
+                <div class="status-dot" id="arbiter-status"></div>
+                <span>Arbiter</span>
+            </div>
+            <div class="status-item">
+                <div class="status-dot" id="audit-status"></div>
+                <span>Audit</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="grid">
+        <div class="card">
+            <h2>Total Actions</h2>
+            <div class="metric" id="total-actions">—</div>
+            <div class="metric-label">Governed today</div>
+        </div>
+        <div class="card">
+            <h2>Approved</h2>
+            <div class="metric" id="approved-count" style="color: var(--approve)">—</div>
+            <div class="metric-label">Auto-approved by policy</div>
+        </div>
+        <div class="card">
+            <h2>Denied</h2>
+            <div class="metric" id="denied-count" style="color: var(--deny)">—</div>
+            <div class="metric-label">Blocked by policy</div>
+        </div>
+        <div class="card">
+            <h2>Escalated</h2>
+            <div class="metric" id="escalated-count" style="color: var(--escalate)">—</div>
+            <div class="metric-label">Pending human review</div>
+        </div>
+    </div>
+    
+    <div class="activity">
+        <div class="activity-header">
+            <h2>Recent Activity</h2>
+            <button class="refresh-btn" onclick="refresh()">Refresh</button>
+        </div>
+        <div class="activity-list" id="activity-list">
+            <div class="empty-state loading">Loading governance activity...</div>
+        </div>
+    </div>
+    
+    <script>
+        const API_BASE = window.location.hostname === 'localhost' 
+            ? 'http://localhost:8600' 
+            : '/api';
+        
+        async function checkHealth(service, port) {
+            const el = document.getElementById(`${service}-status`);
+            try {
+                const url = window.location.hostname === 'localhost'
+                    ? `http://localhost:${port}/health`
+                    : `/api/${service}/health`;
+                const res = await fetch(url, { mode: 'cors' });
+                el.classList.toggle('offline', !res.ok);
+            } catch {
+                el.classList.add('offline');
+            }
+        }
+        
+        async function fetchActivity() {
+            try {
+                const res = await fetch(`${API_BASE}/governance/audit?limit=50`);
+                if (!res.ok) throw new Error('Failed to fetch');
+                const data = await res.json();
+                return data.entries || data || [];
+            } catch (e) {
+                console.error('Failed to fetch activity:', e);
+                return [];
+            }
+        }
+        
+        function formatTime(ts) {
+            const d = new Date(ts);
+            return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        }
+        
+        function renderActivity(entries) {
+            const list = document.getElementById('activity-list');
+            
+            if (!entries.length) {
+                list.innerHTML = '<div class="empty-state">No governance activity yet. Run the demo agent to see actions.</div>';
+                return;
+            }
+            
+            // Count by decision type
+            let approved = 0, denied = 0, escalated = 0;
+            entries.forEach(e => {
+                const d = (e.decision || e.decision_type || '').toLowerCase();
+                if (d.includes('approve')) approved++;
+                else if (d.includes('deny')) denied++;
+                else if (d.includes('escalate')) escalated++;
+            });
+            
+            document.getElementById('total-actions').textContent = entries.length;
+            document.getElementById('approved-count').textContent = approved;
+            document.getElementById('denied-count').textContent = denied;
+            document.getElementById('escalated-count').textContent = escalated;
+            
+            list.innerHTML = entries.slice(0, 20).map(entry => {
+                const decision = (entry.decision || entry.decision_type || 'unknown').toLowerCase();
+                const actionType = entry.action_type || entry.type || 'unknown';
+                const detail = entry.reasoning || entry.content_preview || entry.target || '';
+                const time = entry.timestamp || entry.created_at || new Date().toISOString();
+                
+                let badgeClass = 'approve';
+                if (decision.includes('deny')) badgeClass = 'deny';
+                else if (decision.includes('escalate')) badgeClass = 'escalate';
+                
+                return `
+                    <div class="activity-item">
+                        <span class="decision-badge ${badgeClass}">${decision}</span>
+                        <div class="action-info">
+                            <div class="action-type">${actionType}</div>
+                            <div class="action-detail">${detail}</div>
+                        </div>
+                        <span class="timestamp">${formatTime(time)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        async function refresh() {
+            checkHealth('bus', 8600);
+            checkHealth('ciso', 8601);
+            checkHealth('arbiter', 8602);
+            checkHealth('audit', 8603);
+            
+            const entries = await fetchActivity();
+            renderActivity(entries);
+        }
+        
+        // Initial load
+        refresh();
+        
+        // Auto-refresh every 5 seconds
+        setInterval(refresh, 5000);
+    </script>
+</body>
+</html>

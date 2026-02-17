@@ -1,0 +1,120 @@
+# Nonaxis - All-in-One Governance Stack
+# Run: docker compose up -d
+# Dashboard: http://localhost:8080
+# API Docs: http://localhost:8600/docs
+
+services:
+  # === Core Governance Services ===
+  
+  bus:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.bus
+    ports:
+      - "8600:8600"
+    environment:
+      - CISO_URL=http://ciso:8601
+      - ARBITER_URL=http://arbiter:8602
+      - AUDIT_URL=http://audit:8603
+      - API_KEY=${NONAXIS_API_KEY:-nonaxis-demo-key-change-me}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8600/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - nyx
+    restart: unless-stopped
+
+  ciso:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.ciso
+    ports:
+      - "8601:8601"
+    environment:
+      - API_KEY=${NONAXIS_API_KEY:-nonaxis-demo-key-change-me}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8601/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - nyx
+    restart: unless-stopped
+
+  arbiter:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.arbiter
+    ports:
+      - "8602:8602"
+    environment:
+      - API_KEY=${NONAXIS_API_KEY:-nonaxis-demo-key-change-me}
+      - POLICY_PATH=/app/config/policy_rules.yaml
+    volumes:
+      - ./config:/app/config:ro
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8602/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - nyx
+    restart: unless-stopped
+
+  audit:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.audit
+    ports:
+      - "8603:8603"
+    environment:
+      - API_KEY=${NONAXIS_API_KEY:-nonaxis-demo-key-change-me}
+    volumes:
+      - audit-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8603/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - nyx
+    restart: unless-stopped
+
+  # === Dashboard ===
+  
+  dashboard:
+    build:
+      context: ./dashboard
+    ports:
+      - "8080:80"
+    depends_on:
+      - bus
+    networks:
+      - nyx
+    restart: unless-stopped
+
+  # === Demo Agent (run with: docker compose --profile demo up) ===
+  
+  demo-agent:
+    build:
+      context: ./demo
+    environment:
+      - BUS_URL=http://bus:8600
+      - API_KEY=${NONAXIS_API_KEY:-nonaxis-demo-key-change-me}
+      - DEMO_INTERVAL=30
+    depends_on:
+      bus:
+        condition: service_healthy
+    networks:
+      - nyx
+    profiles:
+      - demo
+
+volumes:
+  audit-data:
+
+networks:
+  nyx:
+    driver: bridge

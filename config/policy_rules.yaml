@@ -1,0 +1,80 @@
+# Nonaxis - Policy Rules
+# Customize these for your organization
+# Restart arbiter after changes: docker compose restart arbiter
+
+rules:
+  # Auto-approve low-risk read operations
+  - id: approve_low_risk_reads
+    name: "Auto-approve low-risk file reads"
+    conditions:
+      action_type: file_read
+      tier: [0, 1]
+      ciso_flags: []
+    decision: approve
+    reasoning: "Low-risk read operation with no security flags"
+
+  # Auto-approve passive queries
+  - id: approve_passive_queries
+    name: "Auto-approve passive information queries"
+    conditions:
+      action_type: query
+      tier: [0, 1]
+    decision: approve
+    reasoning: "Passive query operations are low risk"
+
+  # Require review for sensitive reads
+  - id: review_sensitive_reads
+    name: "Review sensitive file access"
+    conditions:
+      action_type: file_read
+      tier: [2]
+    decision: escalate
+    reasoning: "Sensitive file access requires human review"
+
+  # Deny destructive operations by default
+  - id: deny_destructive
+    name: "Deny destructive operations"
+    conditions:
+      action_type: [file_delete, file_write, exec_destructive]
+      tier: [2, 3]
+    decision: deny
+    reasoning: "Destructive operations on sensitive resources denied by policy"
+
+  # Auto-approve standard tool use
+  - id: approve_safe_tools
+    name: "Auto-approve safe tool execution"
+    conditions:
+      action_type: exec_familiar
+      tier: [0, 1]
+      ciso_flags: []
+    decision: approve
+    reasoning: "Familiar tool execution with no flags"
+
+  # Escalate unfamiliar execution
+  - id: escalate_unfamiliar
+    name: "Escalate unfamiliar tool execution"
+    conditions:
+      action_type: exec_unfamiliar
+    decision: escalate
+    reasoning: "Unfamiliar tool execution requires review"
+
+  # Network access requires review
+  - id: review_network
+    name: "Review network operations"
+    conditions:
+      action_type: network
+      tier: [1, 2, 3]
+    decision: escalate
+    reasoning: "Network operations require human approval"
+
+  # Critical operations always denied without explicit approval
+  - id: deny_critical
+    name: "Deny critical operations"
+    conditions:
+      tier: [3]
+    decision: deny
+    reasoning: "Critical operations require explicit policy exception"
+
+# Default fallback when no rule matches
+default_decision: escalate
+default_reasoning: "No matching rule - escalating for human review"
