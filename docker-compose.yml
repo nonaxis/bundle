@@ -23,7 +23,7 @@ services:
       timeout: 5s
       retries: 3
     networks:
-      - nyx
+      - nonaxis
     restart: unless-stopped
 
   ciso:
@@ -40,7 +40,7 @@ services:
       timeout: 5s
       retries: 3
     networks:
-      - nyx
+      - nonaxis
     restart: unless-stopped
 
   arbiter:
@@ -60,7 +60,7 @@ services:
       timeout: 5s
       retries: 3
     networks:
-      - nyx
+      - nonaxis
     restart: unless-stopped
 
   audit:
@@ -79,7 +79,7 @@ services:
       timeout: 5s
       retries: 3
     networks:
-      - nyx
+      - nonaxis
     restart: unless-stopped
 
   # === Dashboard ===
@@ -92,7 +92,7 @@ services:
     depends_on:
       - bus
     networks:
-      - nyx
+      - nonaxis
     restart: unless-stopped
 
   # === Demo Agent (run with: docker compose --profile demo up) ===
@@ -108,7 +108,7 @@ services:
       bus:
         condition: service_healthy
     networks:
-      - nyx
+      - nonaxis
     profiles:
       - demo
 
@@ -116,5 +116,5 @@ volumes:
   audit-data:
 
 networks:
-  nyx:
+  nonaxis:
     driver: bridge
