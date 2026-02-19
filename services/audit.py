@@ -47,13 +47,14 @@ def verify_api_key(x_api_key: str = Header(None)):
 
 
 # In-memory chain
+MAX_CHAIN_SIZE = 10000
 audit_chain: List[ChainedEntry] = []
 last_hash = "genesis"
 
 
 def compute_hash(data: str) -> str:
     """Compute SHA-256 hash of data."""
-    return hashlib.sha256(data.encode()).hexdigest()[:16]
+    return hashlib.sha256(data.encode()).hexdigest()
 
 
 def append_to_chain(entry: Dict[str, Any]) -> ChainedEntry:
@@ -72,6 +73,8 @@ def append_to_chain(entry: Dict[str, Any]) -> ChainedEntry:
     )
     
     audit_chain.insert(0, chained)  # Most recent first
+    if len(audit_chain) > MAX_CHAIN_SIZE:
+        audit_chain.pop()
     last_hash = entry_hash
     
     # Persist to file

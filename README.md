@@ -94,10 +94,12 @@ docker compose logs -f demo-agent
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `NONAXIS_API_KEY` | `nonaxis-demo-key-change-me` | API key for service auth |
+| `NONAXIS_SIGNING_KEY` | `nonaxis-demo-signing-key-change-me` | HMAC signing key for execution tokens |
 
 Create a `.env` file to override:
 ```bash
 echo "NONAXIS_API_KEY=your-secure-key-here" > .env
+echo "NONAXIS_SIGNING_KEY=your-signing-key-here" >> .env
 ```
 
 ### Policy Rules
@@ -107,13 +109,13 @@ Edit `config/policy_rules.yaml` to customize what gets approved/denied.
 Example rule:
 ```yaml
 rules:
-  - id: deny_production_deletes
-    name: "Block deletes in production"
+  - id: deny_destructive_writes
+    name: "Block destructive writes on sensitive resources"
     conditions:
-      action_type: file_delete
-      target_contains: "/prod/"
+      action_type: [file_delete, file_write]
+      tier: [2, 3]
     decision: deny
-    reasoning: "Deletes in production require change ticket"
+    reasoning: "Destructive operations on sensitive resources denied by policy"
 ```
 
 Restart arbiter after changes:
@@ -172,7 +174,7 @@ Nonaxis maps to common compliance frameworks:
 | **ISO 27001** A.9.4.1 | Access restriction | Tiered classification |
 | **ISO 27001** A.12.4.1 | Event logging | Audit service |
 
-Full compliance documentation: `docs/SOC2-MAPPING.md`
+Full compliance documentation coming in a future release.
 
 ---
 
@@ -204,9 +206,8 @@ Full production guide: Contact us for enterprise deployment.
 
 ## Support
 
-- Documentation: https://docs.nonaxis.dev (coming soon)
-- Issues: https://github.com/[org]/nonaxis/issues
-- Email: support@[domain].dev
+- Spec: https://github.com/nonaxis/protocol-spec
+- Issues: https://github.com/nonaxis/bundle/issues
 
 ---
 

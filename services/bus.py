@@ -2,7 +2,7 @@
 """Governance Bus - Central routing for all agent actions.
 
 This is a minimal demo implementation. Full implementation at:
-https://github.com/[org]/nonaxis-impl
+https://github.com/nonaxis/protocol
 """
 
 import os
@@ -88,8 +88,9 @@ async def health():
 
 
 @app.get("/governance/status")
-async def status():
+async def status(x_api_key: str = Header(None)):
     """Check status of all governance services."""
+    verify_api_key(x_api_key)
     services = {}
     async with httpx.AsyncClient(timeout=5) as client:
         for name, url in [("ciso", CISO_URL), ("arbiter", ARBITER_URL), ("audit", AUDIT_URL)]:
@@ -143,7 +144,7 @@ async def submit(req: SubmitRequest, x_api_key: str = Header(None)):
     """Submit an action for governance review."""
     verify_api_key(x_api_key)
     
-    request_id = str(uuid.uuid4())[:8]
+    request_id = str(uuid.uuid4())
     timestamp = datetime.now(timezone.utc).isoformat()
     
     # Step 1: Classify if not already done
@@ -161,7 +162,8 @@ async def submit(req: SubmitRequest, x_api_key: str = Header(None)):
         tier = req.classification.get("tier", 1)
     
     # Step 2: Get CISO assessment
-    ciso_assessment = {"risk_score": 0.3, "flags": []}
+    ciso_available = False
+    ciso_assessment = {"risk_score": 0.5, "flags": ["ciso_unavailable"]}
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.post(
@@ -176,8 +178,37 @@ async def submit(req: SubmitRequest, x_api_key: str = Header(None)):
             )
             if resp.status_code == 200:
                 ciso_assessment = resp.json()
+                ciso_available = True
     except Exception as e:
         logger.warning(f"CISO unreachable: {e}")
+
+    # Fail-closed: if CISO is down and tier >= 2, escalate immediately (ADR-008)
+    if not ciso_available and tier >= 2:
+        decision = "escalate"
+        reasoning = "CISO unavailable — fail-closed for Tier 2+ actions"
+        audit_entry = {
+            "request_id": request_id,
+            "timestamp": timestamp,
+            "action_type": req.action_type,
+            "target": req.target,
+            "agent_id": req.agent_id,
+            "tier": tier,
+            "decision": decision,
+            "reasoning": reasoning,
+            "ciso_risk_score": 0,
+        }
+        audit_log.insert(0, audit_entry)
+        if len(audit_log) > 1000:
+            audit_log.pop()
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                await client.post(f"{AUDIT_URL}/log", json=audit_entry, headers={"X-API-Key": API_KEY})
+        except Exception:
+            pass
+        return SubmitResponse(
+            request_id=request_id, decision=decision, decision_type=decision,
+            reasoning=reasoning, timestamp=timestamp, token=None,
+        )
     
     # Step 3: Get Arbiter decision
     decision = "escalate"
