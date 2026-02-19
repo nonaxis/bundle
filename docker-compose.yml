@@ -51,6 +51,7 @@ services:
       - "8602:8602"
     environment:
       - API_KEY=${NONAXIS_API_KEY:-nonaxis-demo-key-change-me}
+      - SIGNING_KEY=${NONAXIS_SIGNING_KEY:-nonaxis-demo-signing-key-change-me}
       - POLICY_PATH=/app/config/policy_rules.yaml
     volumes:
       - ./config:/app/config:ro

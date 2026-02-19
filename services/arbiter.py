@@ -7,6 +7,7 @@ Evaluates actions against configurable policy rules and issues decisions.
 import os
 import hmac
 import hashlib
+import json
 import logging
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -37,8 +38,16 @@ class DecideResponse(BaseModel):
     decision: str
     reasoning: str
     rule_applied: Optional[str] = None
-    token: Optional[str] = None
+    token: Optional[Dict[str, Any]] = None
     expires_at: Optional[str] = None
+
+
+class VerifyTokenRequest(BaseModel):
+    token_id: str
+    nonce: str
+    expires_at: str
+    scope: Dict[str, Any]
+    hmac_signature: str
 
 
 def verify_api_key(x_api_key: str = Header(None)):
@@ -77,23 +86,37 @@ def load_policy_rules() -> Dict:
     }
 
 
-def generate_token(request: DecideRequest) -> tuple[str, str]:
-    """Generate HMAC-signed execution token."""
+def generate_token(request: DecideRequest) -> tuple[dict, str]:
+    """Generate HMAC-signed execution token (ADR-006 format)."""
     token_id = str(uuid.uuid4())
+    nonce = str(uuid.uuid4())
     expires = datetime.now(timezone.utc) + timedelta(minutes=5)
-    
-    # Create payload
-    payload = f"{token_id}|{request.action_type}|{request.target}|{request.agent_id}|{expires.isoformat()}"
-    
-    # Sign with HMAC
+    expires_str = expires.isoformat()
+
+    scope = {
+        "action_type": request.action_type,
+        "allowed_hosts": [],
+        "target": request.target,
+    }
+
+    # Canonical HMAC string: token_id:nonce:expires_at:scope_json (ADR-006)
+    scope_json = json.dumps(scope, sort_keys=True)
+    sign_data = f"{token_id}:{nonce}:{expires_str}:{scope_json}"
+
     signature = hmac.new(
         SIGNING_KEY.encode(),
-        payload.encode(),
-        hashlib.sha256
+        sign_data.encode(),
+        hashlib.sha256,
     ).hexdigest()
-    
-    token = f"{payload}|{signature}"
-    return token, expires.isoformat()
+
+    token = {
+        "token_id": token_id,
+        "nonce": nonce,
+        "expires_at": expires_str,
+        "scope": scope,
+        "hmac_signature": signature,
+    }
+    return token, expires_str
 
 
 def match_rule(rule: Dict, request: DecideRequest, ciso_flags: List[str]) -> bool:
@@ -200,40 +223,36 @@ async def decide(req: DecideRequest, x_api_key: str = Header(None)):
 
 
 @app.post("/verify-token")
-async def verify_token(token: str, x_api_key: str = Header(None)):
-    """Verify an execution token."""
+async def verify_token(req: VerifyTokenRequest, x_api_key: str = Header(None)):
+    """Verify an execution token (ADR-006 format)."""
     verify_api_key(x_api_key)
-    
+
     try:
-        parts = token.split("|")
-        if len(parts) != 6:
-            return {"valid": False, "reason": "Invalid token format"}
-        
-        token_id, action_type, target, agent_id, expires_str, signature = parts
-        
-        # Verify signature
-        payload = f"{token_id}|{action_type}|{target}|{agent_id}|{expires_str}"
+        # Reconstruct canonical HMAC string
+        scope_json = json.dumps(req.scope, sort_keys=True)
+        sign_data = f"{req.token_id}:{req.nonce}:{req.expires_at}:{scope_json}"
+
         expected_sig = hmac.new(
             SIGNING_KEY.encode(),
-            payload.encode(),
-            hashlib.sha256
+            sign_data.encode(),
+            hashlib.sha256,
         ).hexdigest()
-        
-        if not hmac.compare_digest(signature, expected_sig):
+
+        if not hmac.compare_digest(req.hmac_signature, expected_sig):
             return {"valid": False, "reason": "Invalid signature"}
-        
+
         # Check expiration
-        expires = datetime.fromisoformat(expires_str)
+        expires = datetime.fromisoformat(req.expires_at)
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
         if datetime.now(timezone.utc) > expires:
             return {"valid": False, "reason": "Token expired"}
-        
+
         return {
             "valid": True,
-            "token_id": token_id,
-            "action_type": action_type,
-            "target": target,
-            "agent_id": agent_id,
-            "expires_at": expires_str
+            "token_id": req.token_id,
+            "scope": req.scope,
+            "expires_at": req.expires_at,
         }
     except Exception as e:
         return {"valid": False, "reason": str(e)}
